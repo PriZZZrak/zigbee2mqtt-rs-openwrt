@@ -1,0 +1,165 @@
+name: Build OpenWrt feed
+
+# Builds zigbee2mqtt-rs + windfront for every supported OpenWrt target of the maintained
+# releases (oldstable, e.g. 24.10, to stable), packages it as .ipk (opkg) and .apk (apk),
+# signs the indexes and publishes the feed to GitHub Pages.
+#
+# Repository settings:
+#   - Settings -> Pages -> Source: GitHub Actions
+#   - Secrets: OPKG_SIGN_KEY (keys/z2m-openwrt.sec), APK_SIGNING_KEY (keys/z2m-openwrt-key.pem)
+#   - optional variable FEED_URL (default https://prizzzrak.github.io/zigbee2mqtt-rs-openwrt)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-feed.yml"
+      - "scripts/**"
+      - "files/**"
+      - "install.sh"
+      - "keys/*.pub"
+      - "keys/*.pem"
+  pull_request:
+    paths:
+      - ".github/workflows/build-feed.yml"
+      - "scripts/**"
+      - "files/**"
+      - "install.sh"
+  workflow_dispatch:
+    inputs:
+      openwrt_versions:
+        description: "OpenWrt versions to build, space separated (empty: oldstable + stable)"
+        type: string
+        default: ""
+      z2m_ref:
+        description: "zigbee2mqtt-rs git ref"
+        type: string
+        default: "zigbee2mqtt-rs-0.17.1"
+      windfront_version:
+        description: "zigbee2mqtt-windfront version"
+        type: string
+        default: "2.15.5"
+      pkg_release:
+        description: "OpenWrt package release (the -rN suffix)"
+        type: string
+        default: "1"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  Z2M_REPO: https://github.com/founek2/zigbee2mqtt-rs
+  Z2M_REF: ${{ inputs.z2m_ref || 'zigbee2mqtt-rs-0.17.1' }}
+  WINDFRONT_VERSION: ${{ inputs.windfront_version || '2.15.5' }}
+  PKG_RELEASE: ${{ inputs.pkg_release || '1' }}
+  OPENWRT_VERSIONS: ${{ inputs.openwrt_versions || '' }}
+  FEED_URL: ${{ vars.FEED_URL || 'https://prizzzrak.github.io/zigbee2mqtt-rs-openwrt' }}
+
+jobs:
+  # Which OpenWrt versions and targets to build (from downloads.openwrt.org)
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        run: ./scripts/prepare-matrix.sh
+
+  # One package per OpenWrt version and target
+  build:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.matrix != '{"include":[]}' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    name: ${{ matrix.openwrt }} ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          missing=""
+          for tool in fakeroot zstd jq; do
+            command -v "$tool" >/dev/null || missing="$missing $tool"
+          done
+          if [ -n "$missing" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq $missing
+          fi
+      - name: Add the Rust target
+        run: rustup target add ${{ matrix.rust_target }}
+      - name: Build the package
+        env:
+          OPENWRT_VERSION: ${{ matrix.openwrt }}
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          CPU: ${{ matrix.cpu }}
+          SDK: ${{ matrix.sdk }}
+        run: ./scripts/build-package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feed-${{ matrix.openwrt }}-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Sign the indexes and publish the feed to GitHub Pages
+  publish:
+    needs: [prepare, build]
+    if: ${{ github.event_name != 'pull_request' && needs.prepare.outputs.matrix != '{"include":[]}' }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          missing=""
+          for tool in zstd jq; do
+            command -v "$tool" >/dev/null || missing="$missing $tool"
+          done
+          if [ -n "$missing" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq $missing
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feed-*
+          path: feed
+          merge-multiple: true
+      - name: Install the signing keys
+        env:
+          OPKG_SIGN_KEY: ${{ secrets.OPKG_SIGN_KEY }}
+          APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+        run: |
+          if [ -z "$OPKG_SIGN_KEY" ] || [ -z "$APK_SIGNING_KEY" ]; then
+            echo "::error::set the OPKG_SIGN_KEY and APK_SIGNING_KEY repository secrets (see keys/README.md)"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$OPKG_SIGN_KEY" >"$RUNNER_TEMP/keys/z2m-openwrt.sec"
+          printf '%s\n' "$APK_SIGNING_KEY" >"$RUNNER_TEMP/keys/z2m-openwrt-key.pem"
+          chmod 600 "$RUNNER_TEMP"/keys/*
+      - name: Get the apk and usign host tools
+        run: TOOLS_DIR="$RUNNER_TEMP/tools" ./scripts/fetch-host-tools.sh
+      - name: Assemble and sign the feed
+        env:
+          FEED_SRC: feed
+          SITE: site
+          KEYS_DIR: ${{ runner.temp }}/keys
+          TOOLS_DIR: ${{ runner.temp }}/tools
+        run: ./scripts/make-feed.sh
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,8 @@
+# private signing keys - never commit them (they live in the GitHub secrets)
+keys/*.sec
+keys/*-key.pem
+
+# build output
+build/
+dist/
+site/

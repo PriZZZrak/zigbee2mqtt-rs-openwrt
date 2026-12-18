@@ -1,0 +1,31 @@
+# zigbee2mqtt-rs configuration
+# every setting: https://founek2.github.io/zigbee2mqtt-rs/reference/settings
+mqtt:
+  base_topic: zigbee2mqtt
+  server: mqtt://127.0.0.1:1883
+  # user: my_user
+  # password: my_password
+serial:
+  # your coordinator, e.g. /dev/ttyACM0 (Sonoff ZBDongle-E) or /dev/ttyUSB0
+  port: /dev/ttyACM0
+  # ember (EmberZNet, e.g. Sonoff ZBDongle-E), zstack (Z-Stack, e.g. Sonoff ZBDongle-P)
+  # or deconz (ConBee, RaspBee)
+  adapter: ember
+frontend:
+  enabled: true
+  port: 8080
+  # auth_token: change_me
+homeassistant:
+  enabled: false
+availability:
+  enabled: false
+advanced:
+  # GENERATE creates new values at the first start and writes them back to this file
+  pan_id: GENERATE
+  ext_pan_id: GENERATE
+  network_key: GENERATE
+  channel: 11
+  last_seen: ISO_8601
+  log_level: info
+  log_output: [console]
+devices: {}

@@ -1,0 +1,6 @@
+config zigbee2mqtt-rs 'main'
+	option enabled '0'
+	option data_dir '/etc/zigbee2mqtt-rs'
+	option assets '/usr/share/zigbee2mqtt-rs'
+	# extra command line options, e.g. '--no-adapter'
+	option options ''
