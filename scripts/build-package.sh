@@ -43,7 +43,7 @@ if [ ! -d "$SDK_DIR/staging_dir" ]; then
 	rm -f "$WORK/sdk.tar.zst"
 fi
 
-sdk_arch="$(basename "$SDK_DIR"/staging_dir/target-* | sed -e 's/^target-//' -e 's/_musl.*//')"
+sdk_arch="$(basename "$SDK_DIR"/staging_dir/target-* | sed -e 's/^target-//' -e 's/_musl.*//' -e 's/+/_/g')"
 if [ "$sdk_arch" != "$ARCH" ]; then
 	echo "error: the SDK is for '$sdk_arch', the matrix says '$ARCH'" >&2
 	exit 1

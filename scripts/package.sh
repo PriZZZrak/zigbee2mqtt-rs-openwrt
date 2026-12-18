@@ -47,6 +47,9 @@ else
 	AS_ROOT=()
 fi
 
+# the C locale keeps the timestamps ipkg-build passes to tar parseable everywhere
+export LC_ALL=C
+
 mkdir -p "$OUT_DIR"
 
 case "$manager" in
