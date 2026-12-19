@@ -21,7 +21,7 @@ set -euo pipefail
 : "${OPENWRT_VERSION:?}" "${TARGET:?}" "${ARCH:?}" "${RUST_TARGET:?}" "${SDK:?}"
 Z2M_REF="${Z2M_REF:-main}"
 Z2M_REPO="${Z2M_REPO:-https://github.com/founek2/zigbee2mqtt-rs}"
-WINDFRONT_VERSION="${WINDFRONT_VERSION:-2.15.5}"
+WINDFRONT_VERSION="${WINDFRONT_VERSION:-}"
 PKG_RELEASE="${PKG_RELEASE:-1}"
 DOWNLOADS="${OPENWRT_DOWNLOADS_URL:-https://downloads.openwrt.org}"
 
@@ -70,7 +70,8 @@ PKG_VERSION="$VERSION-r$PKG_RELEASE"
 echo "== zigbee2mqtt-rs $PKG_VERSION for $ARCH (OpenWrt $OPENWRT_VERSION)"
 
 if [ ! -d "$Z2M_DIR/assets/frontend" ]; then
-	(cd "$Z2M_DIR" && WINDFRONT_VERSION="$WINDFRONT_VERSION" ./scripts/fetch-assets.sh)
+	# WINDFRONT_VERSION is optional: the zigbee2mqtt-rs release's own default is used
+	(cd "$Z2M_DIR" && ./scripts/fetch-assets.sh)
 fi
 
 # --- 3. cross-compile ---------------------------------------------------------------------

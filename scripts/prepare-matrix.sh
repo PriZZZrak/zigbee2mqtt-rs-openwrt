@@ -35,6 +35,18 @@ else
 fi
 versions="$(printf '%s\n' $versions | sort -uV)"
 
+# the zigbee2mqtt-rs release to build: the given ref, or the latest release tag
+Z2M_REPO="${Z2M_REPO:-https://github.com/founek2/zigbee2mqtt-rs}"
+if [ -n "${Z2M_REF:-}" ]; then
+	z2m_ref="$Z2M_REF"
+else
+	z2m_ref="$(git ls-remote --tags --refs "$Z2M_REPO" 'refs/tags/zigbee2mqtt-rs-*' |
+		sed 's|.*refs/tags/||' |
+		grep -E '^zigbee2mqtt-rs-[0-9]+\.[0-9]+\.[0-9]+$' |
+		sort -V | tail -n1)"
+fi
+[ -n "$z2m_ref" ] || { echo "error: no zigbee2mqtt-rs release tag found in $Z2M_REPO" >&2; exit 1; }
+
 matrix="$(
 	for version in $versions; do
 		for row in $TARGETS; do
@@ -52,6 +64,8 @@ matrix="$(
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
 	echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+	echo "z2m_ref=$z2m_ref" >>"$GITHUB_OUTPUT"
 else
 	echo "$matrix"
+	echo "z2m_ref=$z2m_ref"
 fi

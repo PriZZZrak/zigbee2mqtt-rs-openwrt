@@ -35,13 +35,13 @@ on:
         type: string
         default: ""
       z2m_ref:
-        description: "zigbee2mqtt-rs git ref"
+        description: "zigbee2mqtt-rs git ref (empty: the latest release tag)"
         type: string
-        default: "zigbee2mqtt-rs-0.17.1"
+        default: ""
       windfront_version:
-        description: "zigbee2mqtt-windfront version"
+        description: "zigbee2mqtt-windfront version (empty: the zigbee2mqtt-rs release default)"
         type: string
-        default: "2.15.5"
+        default: ""
       pkg_release:
         description: "OpenWrt package release (the -rN suffix)"
         type: string
@@ -58,8 +58,8 @@ concurrency:
 
 env:
   Z2M_REPO: https://github.com/founek2/zigbee2mqtt-rs
-  Z2M_REF: ${{ inputs.z2m_ref || 'zigbee2mqtt-rs-0.17.1' }}
-  WINDFRONT_VERSION: ${{ inputs.windfront_version || '2.15.5' }}
+  Z2M_REF: ${{ inputs.z2m_ref || '' }}
+  WINDFRONT_VERSION: ${{ inputs.windfront_version || '' }}
   PKG_RELEASE: ${{ inputs.pkg_release || '1' }}
   OPENWRT_VERSIONS: ${{ inputs.openwrt_versions || '' }}
   FEED_URL: ${{ vars.FEED_URL || 'https://prizzzrak.github.io/zigbee2mqtt-rs-openwrt' }}
@@ -70,6 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      z2m_ref: ${{ steps.matrix.outputs.z2m_ref }}
     steps:
       - uses: actions/checkout@v7
       - id: matrix
@@ -106,6 +107,7 @@ jobs:
           RUST_TARGET: ${{ matrix.rust_target }}
           CPU: ${{ matrix.cpu }}
           SDK: ${{ matrix.sdk }}
+          Z2M_REF: ${{ needs.prepare.outputs.z2m_ref }}
         run: ./scripts/build-package.sh
       - uses: actions/upload-artifact@v7
         with:

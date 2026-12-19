@@ -80,8 +80,10 @@ Repository setup:
 * the two secrets above (and optionally the variable `FEED_URL` if the feed is not served
   from `https://prizzzrak.github.io/zigbee2mqtt-rs-openwrt`)
 
-Manual runs (`workflow_dispatch`) can override the OpenWrt versions, the zigbee2mqtt-rs ref,
-the windfront version and the package release.
+Manual runs (`workflow_dispatch`) can override the OpenWrt versions, the zigbee2mqtt-rs
+ref, the windfront version and the package release. Without an override the latest
+zigbee2mqtt-rs release tag is built (resolved in `prepare` with `git ls-remote`), together
+with the windfront version that release uses.
 
 ## Local build
 
