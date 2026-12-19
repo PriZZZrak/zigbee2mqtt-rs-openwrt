@@ -93,9 +93,10 @@ index_opkg() {
 		done < <(find "$out" -maxdepth 1 -name '*.ipk' | sort)
 
 		gzip -n -9 -c "$out/Packages" >"$out/Packages.gz"
-		# opkg downloads Packages.gz (src/gz) and verifies the signature against it
-		"$USIGN" -S -m "$out/Packages.gz" -s "$KEYS_DIR/z2m-openwrt.sec" -x "$out/Packages.sig"
-		"$USIGN" -V -q -m "$out/Packages.gz" -x "$out/Packages.sig" -P "$VERIFY_KEYS" ||
+		# OpenWrt 24.10 opkg decompresses Packages.gz and verifies Packages.sig
+		# against the uncompressed Packages list.
+		"$USIGN" -S -m "$out/Packages" -s "$KEYS_DIR/z2m-openwrt.sec" -x "$out/Packages.sig"
+		"$USIGN" -V -q -m "$out/Packages" -x "$out/Packages.sig" -P "$VERIFY_KEYS" ||
 			{ echo "error: the opkg index of $out does not verify" >&2; exit 1; }
 	done
 }

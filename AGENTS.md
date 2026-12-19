@@ -72,8 +72,9 @@ FEED_SRC=dist SITE=site KEYS_DIR=keys TOOLS_DIR=tools ./scripts/make-feed.sh
 - OpenWrt package architecture and SDK directory differ for ARM: the matrix uses
   `arm_cortex-a7_neon-vfpv4`, the SDK has `target-arm_cortex-a7+neon-vfpv4_musl_eabi`
   (`+` vs `_`); `build-package.sh` normalizes this.
-- opkg verifies the signature of the **downloaded** `Packages.gz` (with `src/gz`), so
-  `Packages.sig` must sign the gzip file, not `Packages`.
+- OpenWrt 24.10 opkg decompresses the downloaded `Packages.gz` (with `src/gz`) and
+  verifies `Packages.sig` against the uncompressed `Packages` list, so sign `Packages`,
+  not `Packages.gz` (verified on OpenWrt 24.10.8).
 - apk needs the repository entry to point to the index file itself
   (`.../<series>/<arch>/packages.apk` is wrong, `packages.adb` is right): a plain directory
   is read as a v2 repository (`<url>/<arch>/APKINDEX.tar.gz`).
