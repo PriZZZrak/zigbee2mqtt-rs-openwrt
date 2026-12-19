@@ -38,7 +38,7 @@ if [ ! -d "$SDK_DIR/staging_dir" ]; then
 	echo "== downloading the SDK: $SDK"
 	rm -rf "$SDK_DIR"
 	mkdir -p "$SDK_DIR"
-	curl -fSL -o "$WORK/sdk.tar.zst" "$DOWNLOADS/releases/$OPENWRT_VERSION/targets/$TARGET/$SDK"
+	curl -fSL --retry 3 --retry-delay 2 -o "$WORK/sdk.tar.zst" "$DOWNLOADS/releases/$OPENWRT_VERSION/targets/$TARGET/$SDK"
 	tar --zstd -xf "$WORK/sdk.tar.zst" -C "$SDK_DIR" --strip-components=1
 	rm -f "$WORK/sdk.tar.zst"
 fi

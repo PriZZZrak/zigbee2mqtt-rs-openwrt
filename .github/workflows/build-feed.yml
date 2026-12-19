@@ -158,6 +158,10 @@ jobs:
           KEYS_DIR: ${{ runner.temp }}/keys
           TOOLS_DIR: ${{ runner.temp }}/tools
         run: ./scripts/make-feed.sh
+      - uses: actions/configure-pages@v5
+        with:
+          # creates the Pages site when it is not enabled yet (needs a token with admin)
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
