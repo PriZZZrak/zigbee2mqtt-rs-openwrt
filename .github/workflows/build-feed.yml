@@ -25,6 +25,9 @@ on:
       - "scripts/**"
       - "files/**"
       - "install.sh"
+  schedule:
+    # daily: new OpenWrt point releases are resolved and built in prepare
+    - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
       openwrt_versions:

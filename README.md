@@ -34,8 +34,9 @@ The web UI is at `http://<router>:8080`.
 
 The OpenWrt versions are resolved at build time from
 [downloads.openwrt.org/.versions.json](https://downloads.openwrt.org/.versions.json): the
-oldstable (24.10.x, opkg) and the stable release (25.x, apk). Feeds are grouped by package
-architecture, so a package serves every router of that architecture:
+oldstable (24.10.x, opkg) and the stable release (25.x, apk). The workflow also runs daily
+on a schedule, so new point releases are picked up automatically. Feeds are grouped by
+package architecture, so a package serves every router of that architecture:
 
 | Target               | Package architecture     | Rust target                    |
 | -------------------- | ------------------------ | ------------------------------ |
