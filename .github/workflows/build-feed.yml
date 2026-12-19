@@ -157,7 +157,19 @@ jobs:
           SITE: site
           KEYS_DIR: ${{ runner.temp }}/keys
           TOOLS_DIR: ${{ runner.temp }}/tools
-        run: ./scripts/make-feed.sh
+        run: |
+          set -o pipefail
+          run() {
+            echo "== $*"
+            if ! "$@" 2>&1 | tee -a feed.log; then
+              # annotations are readable without the job log
+              echo "::error::$(tail -c 600 feed.log | tr '\n' ' ')"
+              exit 1
+            fi
+          }
+          run ./scripts/make-feed.sh assemble
+          run ./scripts/make-feed.sh index-opkg
+          run ./scripts/make-feed.sh index-apk
       - uses: actions/configure-pages@v5
         with:
           # creates the Pages site when it is not enabled yet (needs a token with admin)

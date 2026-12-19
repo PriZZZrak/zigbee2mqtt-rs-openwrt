@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Assembles the published package feed: every package from FEED_SRC is put into its
-# <OpenWrt series>/<architecture> directory, and the package indexes are created and signed.
+# Assembles the published package feed and creates its signed indexes:
+#
+#   make-feed.sh assemble    copy the packages of FEED_SRC into <series>/<arch>, add the
+#                            public keys, install.sh and index.html
+#   make-feed.sh index-opkg  create and sign the opkg indexes (Packages, Packages.gz, Packages.sig)
+#   make-feed.sh index-apk   create and sign the apk indexes (packages.adb)
+#   make-feed.sh all         everything (the default)
 #
 # The series (24.10, 25.12, ...) groups the point releases: the packages are built against the
-# latest point release of a series and are installed by every router of the series (the feed
-# URL on the router is $FEED_URL/<series>/<arch>, see install.sh).
+# latest point release of a series and installed by every router of the series (the feed URL
+# on the router is $FEED_URL/<series>/<arch>, see install.sh).
 #
 # Environment:
 #   FEED_SRC    directory with <version>/<arch>/*.ipk and/or *.apk (default feed)
@@ -14,6 +19,7 @@
 #   FEED_URL    public URL of the feed, written into index.html
 set -euo pipefail
 
+MODE="${1:-all}"
 FEED_SRC="${FEED_SRC:-feed}"
 SITE="${SITE:-site}"
 KEYS_DIR="${KEYS_DIR:?}"
@@ -26,13 +32,10 @@ USIGN="$TOOLS_DIR/usign"
 
 "$APK" --version >/dev/null
 [ -x "$USIGN" ] || { echo "error: $USIGN is missing" >&2; exit 1; }
-compgen -G "$FEED_SRC/*/" >/dev/null || { echo "error: no packages in $FEED_SRC" >&2; exit 1; }
 
 # apk resolves a relative --keys-dir against /, not the working directory
 mkdir -p "$SITE"
 SITE="$(cd "$SITE" && pwd)"
-rm -rf "$SITE"
-mkdir -p "$SITE"
 
 # usign -P wants the public key named like its id, apk wants the .pem name it was signed with
 VERIFY_KEYS="$(mktemp -d)"
@@ -41,64 +44,77 @@ KEYID="$("$USIGN" -F -p "$ROOT/keys/z2m-openwrt.pub")"
 cp "$ROOT/keys/z2m-openwrt.pub" "$VERIFY_KEYS/$KEYID"
 cp "$ROOT/keys/z2m-openwrt.pem" "$VERIFY_KEYS/z2m-openwrt.pem"
 
-# --- collect the packages of the whole feed by series and architecture --------------------
-for version_dir in "$FEED_SRC"/*/; do
-	version="$(basename "$version_dir")"
-	series="$(echo "$version" | cut -d. -f1-2)"
-	for arch_dir in "$version_dir"*/; do
-		arch="$(basename "$arch_dir")"
-		mkdir -p "$SITE/$series/$arch"
-		cp "$arch_dir"/* "$SITE/$series/$arch"/ 2>/dev/null || true
+# the secrets must contain the private keys of the public keys committed here
+if [ "$("$USIGN" -F -s "$KEYS_DIR/z2m-openwrt.sec")" != "$KEYID" ]; then
+	echo "error: OPKG_SIGN_KEY does not match keys/z2m-openwrt.pub" >&2
+	exit 1
+fi
+if ! openssl pkey -in "$KEYS_DIR/z2m-openwrt-key.pem" -pubout 2>/dev/null | cmp -s - "$ROOT/keys/z2m-openwrt.pem"; then
+	echo "error: APK_SIGNING_KEY does not match keys/z2m-openwrt.pem" >&2
+	exit 1
+fi
+
+assemble() {
+	compgen -G "$FEED_SRC/*/" >/dev/null || { echo "error: no packages in $FEED_SRC" >&2; exit 1; }
+	rm -rf "$SITE"
+	mkdir -p "$SITE/keys"
+
+	for version_dir in "$FEED_SRC"/*/; do
+		version="$(basename "$version_dir")"
+		series="$(echo "$version" | cut -d. -f1-2)"
+		for arch_dir in "$version_dir"*/; do
+			arch="$(basename "$arch_dir")"
+			mkdir -p "$SITE/$series/$arch"
+			cp "$arch_dir"/* "$SITE/$series/$arch"/ 2>/dev/null || true
+		done
 	done
-done
 
-# --- create and sign the indexes ---------------------------------------------------------
-for series_dir in "$SITE"/*/; do
-	series="$(basename "$series_dir")"
-	for out in "$series_dir"*/; do
-		arch="$(basename "$out")"
-		echo "== $series $arch"
+	cp "$ROOT/keys/z2m-openwrt.pub" "$SITE/keys/"
+	cp "$ROOT/keys/z2m-openwrt.pem" "$SITE/keys/"
+	echo "$KEYID" >"$SITE/keys/z2m-openwrt.keyid"
+	cp "$ROOT/install.sh" "$SITE/install.sh"
+	chmod +x "$SITE/install.sh"
+	landing_page
+}
 
-		if compgen -G "$out/*.ipk" >/dev/null; then
-			# the opkg index: control fields of every package plus file name, size and hash
-			: >"$out/Packages"
-			while IFS= read -r ipk; do
-				sha256="$(sha256sum "$ipk" | cut -d' ' -f1)"
-				size="$(stat -c%s "$ipk")"
-				tar -xzOf "$ipk" ./control.tar.gz | tar -xzOf - ./control |
-					sed -e 's/^Description:/Filename: '"$(basename "$ipk")"'\nSize: '"$size"'\nSHA256sum: '"$sha256"'\nDescription:/' \
-						>>"$out/Packages"
-				echo >>"$out/Packages"
-			done < <(find "$out" -maxdepth 1 -name '*.ipk' | sort)
+index_opkg() {
+	for out in "$SITE"/*/*/; do
+		compgen -G "$out/*.ipk" >/dev/null || continue
+		echo "== opkg index: $out"
+		# the opkg index: control fields of every package plus file name, size and hash
+		: >"$out/Packages"
+		while IFS= read -r ipk; do
+			sha256="$(sha256sum "$ipk" | cut -d' ' -f1)"
+			size="$(stat -c%s "$ipk")"
+			tar -xzOf "$ipk" ./control.tar.gz | tar -xzOf - ./control |
+				sed -e 's/^Description:/Filename: '"$(basename "$ipk")"'\nSize: '"$size"'\nSHA256sum: '"$sha256"'\nDescription:/' \
+					>>"$out/Packages"
+			echo >>"$out/Packages"
+		done < <(find "$out" -maxdepth 1 -name '*.ipk' | sort)
 
-			gzip -n -9 -c "$out/Packages" >"$out/Packages.gz"
-			# opkg downloads Packages.gz (src/gz) and verifies the signature against it
-			"$USIGN" -S -m "$out/Packages.gz" -s "$KEYS_DIR/z2m-openwrt.sec" -x "$out/Packages.sig"
-			"$USIGN" -V -q -m "$out/Packages.gz" -x "$out/Packages.sig" -P "$VERIFY_KEYS" ||
-				{ echo "error: the opkg index of $series/$arch does not verify" >&2; exit 1; }
-		fi
-
-		if compgen -G "$out/*.apk" >/dev/null; then
-			(cd "$out" && "$APK" mkndx --allow-untrusted \
-				--sign-key "$KEYS_DIR/z2m-openwrt-key.pem" \
-				--output packages.adb ./*.apk)
-			"$APK" --keys-dir "$VERIFY_KEYS" verify "$out/packages.adb" ||
-				{ echo "error: the apk index of $series/$arch does not verify" >&2; exit 1; }
-		fi
+		gzip -n -9 -c "$out/Packages" >"$out/Packages.gz"
+		# opkg downloads Packages.gz (src/gz) and verifies the signature against it
+		"$USIGN" -S -m "$out/Packages.gz" -s "$KEYS_DIR/z2m-openwrt.sec" -x "$out/Packages.sig"
+		"$USIGN" -V -q -m "$out/Packages.gz" -x "$out/Packages.sig" -P "$VERIFY_KEYS" ||
+			{ echo "error: the opkg index of $out does not verify" >&2; exit 1; }
 	done
-done
+}
 
-# --- public keys and the installer -------------------------------------------------------
-mkdir -p "$SITE/keys"
-cp "$ROOT/keys/z2m-openwrt.pub" "$SITE/keys/"
-cp "$ROOT/keys/z2m-openwrt.pem" "$SITE/keys/"
-echo "$KEYID" >"$SITE/keys/z2m-openwrt.keyid"
-cp "$ROOT/install.sh" "$SITE/install.sh"
-chmod +x "$SITE/install.sh"
+index_apk() {
+	for out in "$SITE"/*/*/; do
+		compgen -G "$out/*.apk" >/dev/null || continue
+		echo "== apk index: $out"
+		(cd "$out" && "$APK" mkndx --allow-untrusted \
+			--sign-key "$KEYS_DIR/z2m-openwrt-key.pem" \
+			--output packages.adb ./*.apk)
+		"$APK" --keys-dir "$VERIFY_KEYS" verify "$out/packages.adb" ||
+			{ echo "error: the apk index of $out does not verify" >&2; exit 1; }
+	done
+}
 
-# --- landing page ------------------------------------------------------------------------
-{
-	cat <<EOF
+landing_page() {
+	{
+		cat <<EOF
 <!doctype html>
 <html lang="en">
 <head>
@@ -129,16 +145,16 @@ for opkg <code>src/gz z2m-openwrt $FEED_URL/&lt;version&gt;/&lt;arch&gt;</code> 
 <table>
 <tr><th>OpenWrt</th><th>Architecture</th><th>Package manager</th></tr>
 EOF
-	for series_dir in "$SITE"/*/; do
-		series="$(basename "$series_dir")"
-		for arch_dir in "$series_dir"*/; do
-			arch="$(basename "$arch_dir")"
-			manager=apk
-			compgen -G "$arch_dir/*.ipk" >/dev/null && manager=opkg
-			echo "<tr><td>$series</td><td>$arch</td><td>$manager</td></tr>"
+		for series_dir in "$SITE"/*/; do
+			series="$(basename "$series_dir")"
+			for arch_dir in "$series_dir"*/; do
+				arch="$(basename "$arch_dir")"
+				manager=apk
+				compgen -G "$arch_dir/*.ipk" >/dev/null && manager=opkg
+				echo "<tr><td>$series</td><td>$arch</td><td>$manager</td></tr>"
+			done
 		done
-	done
-	cat <<EOF
+		cat <<EOF
 </table>
 
 <h2>Keys</h2>
@@ -152,7 +168,21 @@ EOF
 </body>
 </html>
 EOF
-} >"$SITE/index.html"
+	} >"$SITE/index.html"
+}
 
-echo "== feed in $SITE"
-find "$SITE" -maxdepth 3 | sort
+case "$MODE" in
+all)
+	assemble
+	index_opkg
+	index_apk
+	find "$SITE" -maxdepth 3 | sort
+	;;
+assemble) assemble ;;
+index-opkg) index_opkg ;;
+index-apk) index_apk ;;
+*)
+	echo "usage: $0 [assemble|index-opkg|index-apk|all]" >&2
+	exit 1
+	;;
+esac
