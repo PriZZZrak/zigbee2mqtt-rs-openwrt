@@ -147,6 +147,7 @@ for opkg <code>src/gz z2m-openwrt $FEED_URL/&lt;version&gt;/&lt;arch&gt;</code> 
 EOF
 		for series_dir in "$SITE"/*/; do
 			series="$(basename "$series_dir")"
+			[ "$series" = keys ] && continue
 			for arch_dir in "$series_dir"*/; do
 				arch="$(basename "$arch_dir")"
 				manager=apk
