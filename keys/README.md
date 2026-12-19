@@ -4,10 +4,14 @@ These keys sign the package feed. The **private** keys are never committed: they
 are kept in this directory during a local build (`.gitignore`) and in the GitHub
 repository secrets:
 
-| Secret             | Key file                  | Used for                        |
-| ------------------ | ------------------------- | ------------------------------- |
-| `OPKG_SIGN_KEY` | `z2m-openwrt.sec`         | opkg (OpenWrt 24.10 and older)   |
-| `APK_SIGNING_KEY`  | `z2m-openwrt-key.pem`     | apk (OpenWrt 25.x and newer)     |
+| Secret            | Key file              | Used for                      |
+| ----------------- | --------------------- | ----------------------------- |
+| `OPKG_SIGN_KEY`   | `z2m-openwrt.sec`     | opkg (OpenWrt 24.10 and older) |
+| `APK_SIGNING_KEY` | `z2m-openwrt-key.pem` | apk (OpenWrt 25.x and newer)   |
+
+The secrets must contain the private keys **of the committed public keys**: the
+publish job checks this and fails with `OPKG_SIGN_KEY does not match
+keys/z2m-openwrt.pub` (or the apk equivalent) when they don't belong together.
 
 The public keys are committed and published in the feed:
 
