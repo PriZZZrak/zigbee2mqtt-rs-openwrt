@@ -77,6 +77,30 @@ assemble() {
 	landing_page
 }
 
+# a directory listing page: Pages serves index.html for a directory URL
+dir_listing() {
+	local dir="${1%/}" rel="${1#$SITE/}" depth up="" f name size human
+	rel="${rel%/}"
+	depth="$(awk -F/ '{print NF}' <<<"$rel")"
+	for ((i = 0; i < depth; i++)); do up="$up../"; done
+	{
+		echo '<!doctype html>'
+		echo '<html lang="en"><head><meta charset="utf-8">'
+		echo "<title>zigbee2mqtt-rs feed: $rel</title></head><body>"
+		echo "<h1>$rel</h1>"
+		echo "<p><a href=\"$up\">zigbee2mqtt-rs OpenWrt feed</a></p><ul>"
+		for f in "$dir"/*; do
+			[ -f "$f" ] || continue
+			name="$(basename "$f")"
+			[ "$name" = index.html ] && continue
+			size="$(stat -c%s "$f")"
+			human="$(numfmt --to=iec --suffix=B "$size" 2>/dev/null || echo "$size bytes")"
+			echo "<li><a href=\"$name\">$name</a> ($human)</li>"
+		done
+		echo '</ul></body></html>'
+	} >"$dir/index.html"
+}
+
 index_opkg() {
 	for out in "$SITE"/*/*/; do
 		compgen -G "$out/*.ipk" >/dev/null || continue
@@ -98,6 +122,7 @@ index_opkg() {
 		"$USIGN" -S -m "$out/Packages" -s "$KEYS_DIR/z2m-openwrt.sec" -x "$out/Packages.sig"
 		"$USIGN" -V -q -m "$out/Packages" -x "$out/Packages.sig" -P "$VERIFY_KEYS" ||
 			{ echo "error: the opkg index of $out does not verify" >&2; exit 1; }
+		dir_listing "$out"
 	done
 }
 
@@ -110,6 +135,7 @@ index_apk() {
 			--output packages.adb ./*.apk)
 		"$APK" --keys-dir "$VERIFY_KEYS" verify "$out/packages.adb" ||
 			{ echo "error: the apk index of $out does not verify" >&2; exit 1; }
+		dir_listing "$out"
 	done
 }
 
@@ -153,7 +179,7 @@ EOF
 				arch="$(basename "$arch_dir")"
 				manager=apk
 				compgen -G "$arch_dir/*.ipk" >/dev/null && manager=opkg
-				echo "<tr><td>$series</td><td>$arch</td><td>$manager</td></tr>"
+				echo "<tr><td>$series</td><td><a href=\"$series/$arch/\">$arch</a></td><td>$manager</td></tr>"
 			done
 		done
 		cat <<EOF
