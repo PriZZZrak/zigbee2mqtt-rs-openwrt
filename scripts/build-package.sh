@@ -40,6 +40,11 @@ READELF="${READELF:-readelf}"
 
 mkdir -p "$WORK" "$DIST"
 
+if ! command -v "$READELF" >/dev/null; then
+	echo "error: '$READELF' is missing (install binutils or set READELF)" >&2
+	exit 1
+fi
+
 # --- 1. the sources of the tag: web UI and settings schema (no Rust, no cargo) -------------
 Z2M_DIR="$WORK/zigbee2mqtt-rs"
 if [ ! -d "$Z2M_DIR/.git" ]; then
