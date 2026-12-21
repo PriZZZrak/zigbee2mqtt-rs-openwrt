@@ -20,7 +20,7 @@ set -euo pipefail
 
 : "${STAGE:?}" "${OUT_DIR:?}" "${PKG_VERSION:?}" "${ARCH:?}"
 PKG_NAME="${PKG_NAME:-zigbee2mqtt-rs}"
-DEPENDS="${DEPENDS:-libc}"
+DEPENDS="${DEPENDS:-}"
 DESCRIPTION="${DESCRIPTION:-zigbee2mqtt-rs with the windfront web UI}"
 MAINTAINER="${MAINTAINER:-PriZZZrak <iprizzzrak@gmail.com>}"
 URL="${URL:-https://github.com/PriZZZrak/zigbee2mqtt-rs-openwrt}"
@@ -66,16 +66,18 @@ apk)
 			echo "$file $(sha256sum "$STAGE$file" | cut -d' ' -f1)"
 		done <"$CONFFILES" >>"$meta/$PKG_NAME.conffiles_static"
 	fi
-	"${AS_ROOT[@]}" "$APK" mkpkg \
-		--info "name:$PKG_NAME" \
-		--info "version:$PKG_VERSION" \
-		--info "description:$DESCRIPTION" \
-		--info "arch:$ARCH" \
-		--info "license:$LICENSE" \
-		--info "origin:$PKG_NAME-openwrt" \
-		--info "url:$URL" \
-		--info "maintainer:$MAINTAINER" \
-		--info "depends:$DEPENDS" \
+	args=(
+		--info "name:$PKG_NAME"
+		--info "version:$PKG_VERSION"
+		--info "description:$DESCRIPTION"
+		--info "arch:$ARCH"
+		--info "license:$LICENSE"
+		--info "origin:$PKG_NAME-openwrt"
+		--info "url:$URL"
+		--info "maintainer:$MAINTAINER"
+	)
+	[ -n "$DEPENDS" ] && args+=(--info "depends:$DEPENDS")
+	"${AS_ROOT[@]}" "$APK" mkpkg "${args[@]}" \
 		--files "$STAGE" \
 		--output "$OUT_DIR/$PKG_NAME-$PKG_VERSION.apk"
 	;;
@@ -86,7 +88,7 @@ opkg)
 	{
 		echo "Package: $PKG_NAME"
 		echo "Version: $PKG_VERSION"
-		echo "Depends: $DEPENDS"
+		[ -n "$DEPENDS" ] && echo "Depends: $DEPENDS"
 		echo "Section: utils"
 		echo "Priority: optional"
 		echo "Architecture: $ARCH"

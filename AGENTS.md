@@ -80,8 +80,10 @@ FEED_SRC=dist SITE=site KEYS_DIR=keys TOOLS_DIR=tools ./scripts/make-feed.sh
   is read as a v2 repository (`<url>/<arch>/APKINDEX.tar.gz`).
 - The apk public key on the router is `/etc/apk/keys/z2m-openwrt.pem`; the opkg key is
   `/etc/opkg/keys/<key id>`, the key id is printed by `usign -F -p keys/z2m-openwrt.pub`.
-- Package dependencies: the binary links against musl and libgcc, so `Depends: libc
-  libgcc1` (detected from `readelf -d`).
+- The binary is built fully static (as in the upstream release: Rust's musl targets link
+  statically by default), so the package has no runtime dependencies and `Depends:` stays
+  empty. `build-package.sh` fails when `readelf -d` shows `NEEDED` entries - don't go back
+  to dynamic linking without adding `libc`/`libgcc1` dependencies.
 - MIPS routers (ramips, ath79) are not supported: current Rust has no std for
   mips/mipsel. Don't add mips rows to the matrix.
 - The feed is grouped by OpenWrt **series** (`24.10`, `25.12`), not by point release.

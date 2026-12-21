@@ -85,10 +85,11 @@ export "$cc_var=$toolchain_gcc"
 export "$ar_var=${toolchain_gcc%gcc}ar"
 export "$linker_var=$toolchain_gcc"
 
-# dynamic linking against the router's musl (Rust's musl targets statically link by default)
-rustflags="-C target-feature=-crt-static"
-[ -n "${CPU:-}" ] && rustflags="$rustflags -C target-cpu=$CPU"
-export RUSTFLAGS="$rustflags"
+# static musl binary, like the upstream release (its Docker image runs it on scratch):
+# no runtime libraries, so the package needs neither libc nor libgcc
+rustflags=""
+[ -n "${CPU:-}" ] && rustflags="-C target-cpu=$CPU"
+[ -n "$rustflags" ] && export RUSTFLAGS="$rustflags"
 
 cd "$Z2M_DIR"
 cargo build --release --locked --target "$RUST_TARGET" --bin zigbee2mqtt-rs \
@@ -99,10 +100,13 @@ cargo build --release --locked --target "$RUST_TARGET" --bin zigbee2mqtt-rs \
 
 BIN="$Z2M_DIR/target/$RUST_TARGET/release/zigbee2mqtt-rs"
 readelf="${toolchain_gcc%gcc}readelf"
-DEPENDS="libc"
-if "$readelf" -d "$BIN" | grep -q 'libgcc_s\.so'; then
-	DEPENDS="$DEPENDS libgcc1"
+# the package has no runtime dependencies only when the binary is fully static
+if "$readelf" -d "$BIN" | grep -q NEEDED; then
+	echo "error: $BIN is not static:" >&2
+	"$readelf" -d "$BIN" | grep NEEDED >&2
+	exit 1
 fi
+DEPENDS=""
 
 # --- 4. stage the files the router gets ---------------------------------------------------
 STAGE="$WORK/stage-$OPENWRT_VERSION-$ARCH"
