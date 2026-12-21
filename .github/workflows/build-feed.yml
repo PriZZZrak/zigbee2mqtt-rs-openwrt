@@ -68,6 +68,7 @@ jobs:
   # Which OpenWrt versions and targets to build (from downloads.openwrt.org)
   prepare:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       z2m_ref: ${{ steps.matrix.outputs.z2m_ref }}
@@ -84,6 +85,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     name: ${{ matrix.openwrt }} ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v7
@@ -121,6 +123,7 @@ jobs:
     needs: [prepare, build]
     if: ${{ github.event_name != 'pull_request' && needs.prepare.outputs.matrix != '{"include":[]}' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
