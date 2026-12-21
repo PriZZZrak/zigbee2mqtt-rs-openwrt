@@ -14,6 +14,11 @@ set -euo pipefail
 : "${TOOLS_DIR:?}"
 DOWNLOADS="${OPENWRT_DOWNLOADS_URL:-https://downloads.openwrt.org}"
 
+if [ -x "$TOOLS_DIR/apk" ] && [ -x "$TOOLS_DIR/usign" ]; then
+	echo "== using the host tools already in $TOOLS_DIR"
+	exit 0
+fi
+
 if [ -n "${OPENWRT_VERSION:-}" ]; then
 	version="$OPENWRT_VERSION"
 else

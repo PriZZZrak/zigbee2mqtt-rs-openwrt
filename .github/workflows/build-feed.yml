@@ -1,7 +1,8 @@
 name: Build OpenWrt feed
 
-# Builds zigbee2mqtt-rs + windfront for every supported OpenWrt target of the maintained
-# releases (oldstable, e.g. 24.10, to stable), packages it as .ipk (opkg) and .apk (apk),
+# Packages the official zigbee2mqtt-rs release binaries (GitHub Releases, verified
+# against SHA256SUMS) with the windfront web UI for every compatible OpenWrt
+# architecture of the maintained releases (oldstable, e.g. 24.10, to stable),
 # signs the indexes and publishes the feed to GitHub Pages.
 #
 # Repository settings:
@@ -15,6 +16,7 @@ on:
     paths:
       - ".github/workflows/build-feed.yml"
       - "scripts/**"
+      - "tests/**"
       - "files/**"
       - "install.sh"
       - "keys/*.pub"
@@ -23,10 +25,11 @@ on:
     paths:
       - ".github/workflows/build-feed.yml"
       - "scripts/**"
+      - "tests/**"
       - "files/**"
       - "install.sh"
   schedule:
-    # daily: new OpenWrt point releases are resolved and built in prepare
+    # daily: new OpenWrt point releases and zigbee2mqtt-rs releases are picked up
     - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
@@ -35,7 +38,7 @@ on:
         type: string
         default: ""
       z2m_ref:
-        description: "zigbee2mqtt-rs git ref (empty: the latest release tag)"
+        description: "zigbee2mqtt-rs release tag, zigbee2mqtt-rs-X.Y.Z (empty: the latest release)"
         type: string
         default: ""
       windfront_version:
@@ -65,7 +68,7 @@ env:
   FEED_URL: ${{ vars.FEED_URL || 'https://prizzzrak.github.io/zigbee2mqtt-rs-openwrt' }}
 
 jobs:
-  # Which OpenWrt versions and targets to build (from downloads.openwrt.org)
+  # Which OpenWrt versions, architectures and zigbee2mqtt-rs release to package
   prepare:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -77,50 +80,46 @@ jobs:
       - id: matrix
         run: ./scripts/prepare-matrix.sh
 
-  # One package per OpenWrt version and target
-  build:
+  # One job per OpenWrt release: packages every compatible architecture name
+  package:
     needs: prepare
     if: ${{ needs.prepare.outputs.matrix != '{"include":[]}' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    name: ${{ matrix.openwrt }} ${{ matrix.target }}
+    timeout-minutes: 60
+    name: ${{ matrix.openwrt }} (${{ matrix.manager }})
     steps:
       - uses: actions/checkout@v7
-      - name: Install build dependencies
+      - name: Install packaging dependencies
         run: |
           missing=""
-          for tool in fakeroot zstd jq; do
-            command -v "$tool" >/dev/null || missing="$missing $tool"
-          done
+          command -v jq >/dev/null || missing="$missing jq"
+          command -v zstd >/dev/null || missing="$missing zstd"
+          command -v readelf >/dev/null || missing="$missing binutils"
+          command -v fakeroot >/dev/null || missing="$missing fakeroot"
           if [ -n "$missing" ]; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq $missing
           fi
-      - name: Add the Rust target
-        run: rustup target add ${{ matrix.rust_target }}
-      - name: Build the package
+      - name: Package
         env:
           OPENWRT_VERSION: ${{ matrix.openwrt }}
-          TARGET: ${{ matrix.target }}
-          ARCH: ${{ matrix.arch }}
-          RUST_TARGET: ${{ matrix.rust_target }}
-          CPU: ${{ matrix.cpu }}
-          SDK: ${{ matrix.sdk }}
+          MANAGER: ${{ matrix.manager }}
+          ARCHES: ${{ matrix.arches }}
           Z2M_REF: ${{ needs.prepare.outputs.z2m_ref }}
         run: ./scripts/build-package.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: feed-${{ matrix.openwrt }}-${{ matrix.arch }}
+          name: feed-${{ matrix.openwrt }}
           path: dist/
           if-no-files-found: error
           retention-days: 7
 
   # Sign the indexes and publish the feed to GitHub Pages
   publish:
-    needs: [prepare, build]
+    needs: [prepare, package]
     if: ${{ github.event_name != 'pull_request' && needs.prepare.outputs.matrix != '{"include":[]}' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -132,9 +131,8 @@ jobs:
       - name: Install dependencies
         run: |
           missing=""
-          for tool in zstd jq; do
-            command -v "$tool" >/dev/null || missing="$missing $tool"
-          done
+          command -v jq >/dev/null || missing="$missing jq"
+          command -v zstd >/dev/null || missing="$missing zstd"
           if [ -n "$missing" ]; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq $missing

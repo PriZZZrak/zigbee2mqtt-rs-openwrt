@@ -24,29 +24,39 @@ The web UI is at `http://<router>:8080`.
 
 ## What is built
 
-* **zigbee2mqtt-rs** - the Rust binary, cross-compiled with the OpenWrt SDK toolchain of every
-  target (dynamically linked against the router's musl).
+* **zigbee2mqtt-rs** - the official static release binary from the upstream GitHub releases
+  (`zigbee2mqtt-rs-<version>-linux-{amd64,arm64,armv7}.tar.gz`). The archive is verified
+  against the release's `SHA256SUMS` before it is unpacked, and the binary must be fully
+  static (`readelf -d` without `NEEDED` entries). Nothing is compiled here.
 * **windfront** - `zigbee2mqtt-windfront` from npm, the web UI (`scripts/fetch-assets.sh` of
-  zigbee2mqtt-rs), installed to `/usr/share/zigbee2mqtt-rs/frontend`.
+  the zigbee2mqtt-rs release tag), installed to `/usr/share/zigbee2mqtt-rs/frontend`.
 * package files: `/usr/bin/zigbee2mqtt-rs`, `/usr/share/zigbee2mqtt-rs/`,
   `/etc/init.d/zigbee2mqtt-rs` (procd), `/etc/config/zigbee2mqtt-rs` (UCI),
   `/etc/zigbee2mqtt-rs/configuration.yaml` (application settings, kept across upgrades).
+
+## Supported architectures
+
+The OpenWrt architectures are read from the release on downloads.openwrt.org
+(`packages/<arch>/`), so the list follows the OpenWrt release instead of a hardcoded one.
+Every architecture one of the upstream binaries runs on is packaged:
+
+| upstream binary | OpenWrt package architectures |
+| --------------- | ----------------------------- |
+| `linux-amd64`   | `x86_64` |
+| `linux-arm64`   | `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_cortex-a76`, `aarch64_generic`, ... |
+| `linux-armv7`   | `arm_cortex-a15_neon-vfpv4`, `arm_cortex-a5_vfpv4`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a7_vfpv4`, `arm_cortex-a8_vfpv3`, `arm_cortex-a9_neon`, `arm_cortex-a9_vfpv3-d16`, ... |
+
+Excluded are `arm_*` without an FPU (`arm_cortex-a9`, `arm_cortex-a7` - soft float ABI),
+ARMv6 (`arm_arm1176jzf-s_vfp`), MIPS and every other CPU family: the upstream project
+publishes no binary for them. The mapping is in `scripts/arch-map.sh`. When a release has
+no binary for a family (e.g. no armv7 asset), those architectures are skipped with a
+warning.
 
 The OpenWrt versions are resolved at build time from
 [downloads.openwrt.org/.versions.json](https://downloads.openwrt.org/.versions.json): the
 oldstable (24.10.x, opkg) and the stable release (25.x, apk). The workflow also runs daily
 on a schedule, so new point releases are picked up automatically. Feeds are grouped by
-package architecture, so a package serves every router of that architecture:
-
-| Target               | Package architecture     | Rust target                    |
-| -------------------- | ------------------------ | ------------------------------ |
-| x86/64               | x86_64                   | x86_64-unknown-linux-musl       |
-| mediatek/filogic     | aarch64_cortex-a53       | aarch64-unknown-linux-musl      |
-| ipq40xx/generic      | arm_cortex-a7_neon-vfpv4  | armv7-unknown-linux-musleabihf  |
-
-More targets can be added in `TARGETS` in `scripts/prepare-matrix.sh`. MIPS routers
-(ramips, ath79, ...) are not supported: Rust no longer ships the standard library for
-mips/mipsel.
+`<series>/<architecture>` on the Pages site.
 
 ## Signing
 
@@ -68,9 +78,11 @@ Public keys are in `keys/`, private keys are in the repository secrets (see
 
 `.github/workflows/build-feed.yml`:
 
-1. `prepare` resolves the OpenWrt versions and the build matrix.
-2. `build` runs once per (OpenWrt version, target): downloads the SDK, cross-compiles
-   zigbee2mqtt-rs, fetches windfront, packages and uploads the package.
+1. `prepare` resolves the OpenWrt versions, their supported architectures and the latest
+   zigbee2mqtt-rs release tag (`scripts/prepare-matrix.sh`).
+2. `package` runs once per OpenWrt release: downloads and checksums the upstream release
+   binaries, fetches windfront, and creates a package for every compatible architecture
+   (`scripts/build-package.sh`).
 3. `publish` merges all packages, creates and signs the indexes and deploys the feed to
    GitHub Pages.
 
@@ -81,19 +93,26 @@ Repository setup:
   from `https://prizzzrak.github.io/zigbee2mqtt-rs-openwrt`)
 
 Manual runs (`workflow_dispatch`) can override the OpenWrt versions, the zigbee2mqtt-rs
-ref, the windfront version and the package release. Without an override the latest
-zigbee2mqtt-rs release tag is built (resolved in `prepare` with `git ls-remote`), together
-with the windfront version that release uses.
+release tag, the windfront version and the package release. Without an override the latest
+zigbee2mqtt-rs release tag is used (resolved in `prepare` with `git ls-remote`), together
+with the windfront version that release uses. Only release tags are supported - the feed
+packages the official release binaries.
 
 ## Local build
 
 The scripts are plain bash, the same code the workflow runs:
 
 ```sh
-# one package (downloads the SDK, builds zigbee2mqtt-rs, packages it)
-OPENWRT_VERSION=24.10.8 TARGET=x86/64 ARCH=x86_64 \
-RUST_TARGET=x86_64-unknown-linux-musl \
-SDK=openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst \
+# the tests (offline)
+./tests/arch-map-test.sh
+./tests/fetch-release-test.sh
+
+# the resolved matrix
+./scripts/prepare-matrix.sh
+
+# the packages of one OpenWrt release (readelf comes from binutils)
+OPENWRT_VERSION=24.10.8 MANAGER=opkg \
+ARCHES="aarch64_cortex-a53 x86_64" Z2M_REF=zigbee2mqtt-rs-0.19.1 \
 ./scripts/build-package.sh
 
 # the feed from the packages in dist/ (needs the private keys in $KEYS_DIR)
@@ -101,4 +120,5 @@ FEED_SRC=dist SITE=site KEYS_DIR=/path/to/keys TOOLS_DIR=/path/to/tools \
 ./scripts/make-feed.sh
 ```
 
-`scripts/fetch-host-tools.sh` extracts `apk` and `usign` from an SDK into `TOOLS_DIR`.
+`scripts/fetch-host-tools.sh` extracts `apk` and `usign` from an SDK into `TOOLS_DIR`
+(without unpacking the whole SDK).

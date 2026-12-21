@@ -1,41 +1,29 @@
 #!/usr/bin/env bash
-# Resolves the OpenWrt versions to build for and prints the GitHub Actions build matrix.
+# Resolves what to build and prints the GitHub Actions matrix: one entry per maintained
+# OpenWrt release (oldstable + stable from https://downloads.openwrt.org/.versions.json,
+# e.g. 24.10.8 and 25.12.7), with the package manager of that series and every OpenWrt
+# package architecture an upstream zigbee2mqtt-rs release binary runs on
+# (scripts/openwrt-arches.sh).
 #
-# Without OPENWRT_VERSIONS the two maintained releases are built: the oldstable and the
-# stable version from https://downloads.openwrt.org/.versions.json (e.g. 24.10.x and 25.x),
-# which is exactly "from 24.10 to the current release". Each version is combined with every
-# target of TARGETS that has an x86_64 SDK on downloads.openwrt.org.
+# The zigbee2mqtt-rs release is the given Z2M_REF or the latest release tag. Only release
+# tags work: the feed packages the official release binaries, there is no compilation.
 #
-# Output (stdout, or GITHUB_OUTPUT when set): matrix={"include":[{"openwrt","target","arch",
-# "rust_target","cpu","sdk"}]}, where sdk is the SDK file name of that target.
+# Output (stdout, or GITHUB_OUTPUT when set):
+#   matrix={"include":[{"openwrt","series","manager","arches"}]}
+#   z2m_ref=zigbee2mqtt-rs-X.Y.Z
 set -euo pipefail
 
 DOWNLOADS="${OPENWRT_DOWNLOADS_URL:-https://downloads.openwrt.org}"
-
-# target/subtarget | OpenWrt package architecture | Rust target | target CPU (empty: Rust default)
-#
-# The package architecture is what the feed is grouped by: one target per architecture is
-# enough, every router of that architecture can use the packages. The architecture is
-# mapped: x86_64 (x86/64), aarch64_cortex-a53 (mediatek/filogic and other arm64
-# routers), arm_cortex-a7_neon-vfpv4 (ipq40xx and other armv7 routers).
-# mips/mipsel (ramips, ath79, ...) is missing on purpose: Rust ships no std for it any more.
-TARGETS="
-x86/64|x86_64|x86_64-unknown-linux-musl|
-mediatek/filogic|aarch64_cortex-a53|aarch64-unknown-linux-musl|cortex-a53
-ipq40xx/generic|arm_cortex-a7_neon-vfpv4|armv7-unknown-linux-musleabihf|cortex-a7
-"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 if [ -n "${OPENWRT_VERSIONS:-}" ]; then
 	versions="$OPENWRT_VERSIONS"
 else
 	json="$(curl -fsSL "$DOWNLOADS/.versions.json")"
-	oldstable="$(jq -r .oldstable_version <<<"$json")"
-	stable="$(jq -r .stable_version <<<"$json")"
-	versions="$oldstable $stable"
+	versions="$(jq -r .oldstable_version <<<"$json") $(jq -r .stable_version <<<"$json")"
 fi
 versions="$(printf '%s\n' $versions | sort -uV)"
 
-# the zigbee2mqtt-rs release to build: the given ref, or the latest release tag
 Z2M_REPO="${Z2M_REPO:-https://github.com/founek2/zigbee2mqtt-rs}"
 if [ -n "${Z2M_REF:-}" ]; then
 	z2m_ref="$Z2M_REF"
@@ -45,20 +33,31 @@ else
 		grep -E '^zigbee2mqtt-rs-[0-9]+\.[0-9]+\.[0-9]+$' |
 		sort -V | tail -n1)"
 fi
-[ -n "$z2m_ref" ] || { echo "error: no zigbee2mqtt-rs release tag found in $Z2M_REPO" >&2; exit 1; }
+if ! grep -qE '^zigbee2mqtt-rs-[0-9]+\.[0-9]+\.[0-9]+$' <<<"$z2m_ref"; then
+	echo "error: '$z2m_ref' is not a zigbee2mqtt-rs release tag (zigbee2mqtt-rs-X.Y.Z)." >&2
+	echo "The feed packages the official release binaries of zigbee2mqtt-rs, so branches and commits are not supported." >&2
+	exit 1
+fi
 
 matrix="$(
 	for version in $versions; do
-		for row in $TARGETS; do
-			IFS='|' read -r target arch rust_target cpu <<<"$row"
-			listing="$(curl -fsSL "$DOWNLOADS/releases/$version/targets/$target/" 2>/dev/null || true)"
-			sdk="$(grep -o 'openwrt-sdk-[^"]*Linux-x86_64\.tar\.zst' <<<"$listing" | head -n1 || true)"
-			[ -n "$sdk" ] || continue
-			jq -nc --arg openwrt "$version" --arg target "$target" --arg arch "$arch" \
-				--arg rust_target "$rust_target" --arg cpu "$cpu" --arg sdk "$sdk" \
-				'{openwrt: $openwrt, target: $target, arch: $arch,
-				  rust_target: $rust_target, cpu: $cpu, sdk: $sdk}'
-		done
+		grep -qE '^[0-9]+\.[0-9]+' <<<"$version" ||
+			{ echo "error: '$version' is not an OpenWrt version number" >&2; exit 1; }
+		series="$(echo "$version" | cut -d. -f1-2)"
+		# OpenWrt 25 and newer use apk, 24.10 and older opkg
+		if [ "$(echo "$version" | cut -d. -f1)" -ge 25 ]; then
+			manager=apk
+		else
+			manager=opkg
+		fi
+		arches="$("$ROOT/scripts/openwrt-arches.sh" "$version" | cut -f1 | paste -sd' ' -)"
+		if [ -z "$arches" ]; then
+			echo "error: no supported architecture found for OpenWrt $version" >&2
+			exit 1
+		fi
+		jq -nc --arg openwrt "$version" --arg series "$series" --arg manager "$manager" \
+			--arg arches "$arches" \
+			'{openwrt: $openwrt, series: $series, manager: $manager, arches: $arches}'
 	done | jq -sc '{include: .}'
 )"
 
