@@ -33,11 +33,13 @@ expect arm_cortex-a15_neon-vfpv4 armv7
 expect arm_cortex-a5_vfpv4 armv7
 expect arm_cortex-a8_vfpv3 armv7
 expect arm_cortex-a9_neon armv7
+# armv6: ARM1176 + VFP (bcm2708, Raspberry Pi 1/Zero), upstream armv6 asset since 0.19.3
+expect arm_arm1176jzf-s_vfp armv6
 # excluded: no FPU in the arch name (soft float ABI)
 expect arm_cortex-a9 ""
 expect arm_cortex-a7 ""
-# excluded: ARMv6
-expect arm_arm1176jzf-s_vfp ""
+expect arm_arm926ej-s ""
+expect arm_arm1176jzf-s ""
 # excluded: other CPU families
 expect arm_fa526 ""
 expect arm_xscale ""

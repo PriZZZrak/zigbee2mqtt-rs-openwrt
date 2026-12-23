@@ -89,16 +89,18 @@ files are always root-owned); CI installs `fakeroot`.
 ## Facts that are easy to get wrong
 
 - One release binary serves many OpenWrt arch names: `linux-arm64` -> every `aarch64_*`,
-  `linux-armv7` -> every `arm_*` with `vfp`/`neon` in the name except ARMv6
-  (`arm_arm1176jzf-s_vfp`), `linux-amd64` -> `x86_64`. `arm_cortex-a9` and
-  `arm_cortex-a7` have no FPU in the name (soft float ABI) and are excluded, as are MIPS
-  and other CPU families. The mapping lives in `scripts/arch-map.sh`; the architecture
-  list comes from the OpenWrt release's `packages/` directory listing.
+  `linux-armv7` -> every `arm_*` with `vfp`/`neon` in the name, `linux-armv6` ->
+  `arm_arm1176jzf-s_vfp` (Raspberry Pi 1/Zero; an upstream asset since 0.19.3), and
+  `linux-amd64` -> `x86_64`. `arm_cortex-a9`, `arm_cortex-a7`, `arm_arm926ej-s`, ... have
+  no FPU in the name (soft float ABI) and are excluded, as are MIPS and other CPU
+  families. The mapping lives in `scripts/arch-map.sh`; the architecture list comes from
+  the OpenWrt release's `packages/` directory listing.
 - The upstream release archive is `zigbee2mqtt-rs-<version>-linux-<arch>.tar.gz` with the
   binary in `zigbee2mqtt-rs-<version>-linux-<arch>/zigbee2mqtt-rs`; `README.md` and
   `LICENSE` are next to it.
-- Not every release has every asset (0.19.0 had no armv7 binary): `fetch-release.sh`
-  exits with 2 and `build-package.sh` skips those architectures with a warning.
+- Not every release has every asset (0.19.0 had no armv7 binary, releases before 0.19.3
+  have no armv6 binary): `fetch-release.sh` exits with 2 and `build-package.sh` skips
+  those architectures with a warning.
 - `Z2M_REF` must be a release tag `zigbee2mqtt-rs-X.Y.Z`; branches and commits are rejected
   because only release tags have the binary assets.
 - The binary must be static (no `NEEDED` entries in `readelf -d`), so `Depends:` stays

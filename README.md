@@ -25,7 +25,7 @@ The web UI is at `http://<router>:8080`.
 ## What is built
 
 * **zigbee2mqtt-rs** - the official static release binary from the upstream GitHub releases
-  (`zigbee2mqtt-rs-<version>-linux-{amd64,arm64,armv7}.tar.gz`). The archive is verified
+  (`zigbee2mqtt-rs-<version>-linux-{amd64,arm64,armv7,armv6}.tar.gz`). The archive is verified
   against the release's `SHA256SUMS` before it is unpacked, and the binary must be fully
   static (`readelf -d` without `NEEDED` entries). Nothing is compiled here.
 * **windfront** - `zigbee2mqtt-windfront` from npm, the web UI (`scripts/fetch-assets.sh` of
@@ -45,12 +45,13 @@ Every architecture one of the upstream binaries runs on is packaged:
 | `linux-amd64`   | `x86_64` |
 | `linux-arm64`   | `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_cortex-a76`, `aarch64_generic`, ... |
 | `linux-armv7`   | `arm_cortex-a15_neon-vfpv4`, `arm_cortex-a5_vfpv4`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a7_vfpv4`, `arm_cortex-a8_vfpv3`, `arm_cortex-a9_neon`, `arm_cortex-a9_vfpv3-d16`, ... |
+| `linux-armv6`   | `arm_arm1176jzf-s_vfp` (ARMv6 + VFP: Raspberry Pi 1/Zero; upstream asset since zigbee2mqtt-rs 0.19.3) |
 
-Excluded are `arm_*` without an FPU (`arm_cortex-a9`, `arm_cortex-a7` - soft float ABI),
-ARMv6 (`arm_arm1176jzf-s_vfp`), MIPS and every other CPU family: the upstream project
+Excluded are `arm_*` without an FPU (`arm_cortex-a9`, `arm_cortex-a7`, `arm_arm926ej-s`,
+... - soft float ABI), MIPS and every other CPU family: the upstream project
 publishes no binary for them. The mapping is in `scripts/arch-map.sh`. When a release has
-no binary for a family (e.g. no armv7 asset), those architectures are skipped with a
-warning.
+no binary for a family (e.g. no armv6 asset before 0.19.3, or no armv7 asset in 0.19.0),
+those architectures are skipped with a warning.
 
 The OpenWrt versions are resolved at build time from
 [downloads.openwrt.org/.versions.json](https://downloads.openwrt.org/.versions.json): the
